@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import {
      AlertCircle,
      ArrowRight,
+     CalendarDays,
      BookOpen,
      CheckCircle2,
      Clock,
@@ -37,6 +38,7 @@ export default function StudentDashboard({ user }) {
      const [refreshing, setRefreshing] = useState(false);
      const [activities, setActivities] = useState([]);
      const [attemptsByActivity, setAttemptsByActivity] = useState({});
+     const [evaluationHistory, setEvaluationHistory] = useState([]);
 
      const loadDashboardData = useCallback(async ({ manual = false, showSuccessToast = false, showErrorToast = true } = {}) => {
           if (manual) {
@@ -50,7 +52,7 @@ export default function StudentDashboard({ user }) {
                     supabase.from('activities').select('*').order('created_at', { ascending: false }),
                     supabase
                          .from('evaluations')
-                         .select('activity_id, attempt_number')
+                         .select('id, activity_id, activity_name, score, total_points, attempt_number, submitted_at, created_at')
                          .eq('student_email', user?.email),
                ]);
 
@@ -73,8 +75,15 @@ export default function StudentDashboard({ user }) {
                     return acc;
                }, {});
 
+               const orderedHistory = [...(evaluationsResponse.data || [])].sort((a, b) => {
+                    const aDate = new Date(a.submitted_at || a.created_at || 0).getTime();
+                    const bDate = new Date(b.submitted_at || b.created_at || 0).getTime();
+                    return bDate - aDate;
+               });
+
                setActivities(activityList);
                setAttemptsByActivity(attemptsMap);
+               setEvaluationHistory(orderedHistory);
 
                if (showSuccessToast) {
                     toast.success('Panel actualizado correctamente.');
@@ -83,6 +92,7 @@ export default function StudentDashboard({ user }) {
                console.error('Error loading student dashboard:', error);
                setActivities(FALLBACK_ACTIVITIES);
                setAttemptsByActivity({});
+               setEvaluationHistory([]);
 
                if (showErrorToast) {
                     toast.error('No se pudieron cargar tus evaluaciones.');
@@ -137,6 +147,8 @@ export default function StudentDashboard({ user }) {
           0
      );
 
+     const totalResults = evaluationHistory.length;
+
      const handleRefresh = () => {
           loadDashboardData({ manual: true, showSuccessToast: true, showErrorToast: true });
      };
@@ -154,6 +166,15 @@ export default function StudentDashboard({ user }) {
      const handleOpenActivity = (activity) => {
           toast.success(`Ingresando a ${activity.activity_name || activity.activity_id}...`, { duration: 1800 });
           navigate(`/evaluations/${encodeURIComponent(activity.activity_id)}`);
+     };
+
+     const formatResultDate = (evaluation) => {
+          const rawDate = evaluation.submitted_at || evaluation.created_at;
+          if (!rawDate) return 'Sin fecha';
+
+          const date = new Date(rawDate);
+          if (Number.isNaN(date.getTime())) return 'Sin fecha';
+          return date.toLocaleString('es-PE');
      };
 
      return (
@@ -231,6 +252,65 @@ export default function StudentDashboard({ user }) {
                                    </div>
                                    <p className="text-3xl font-bold mt-2 text-white">{totalPendingQuestions}</p>
                               </div>
+                         </section>
+
+                         <section className="glass rounded-3xl border border-slate-700/70 p-6 sm:p-8 mb-8 shadow-2xl overflow-hidden relative">
+                              <div className="absolute -right-10 -top-10 h-36 w-36 rounded-full bg-blue-500/10 blur-3xl" />
+
+                              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
+                                   <div>
+                                        <p className="text-blue-300 text-sm font-medium tracking-wide">Historial académico</p>
+                                        <h2 className="text-2xl font-bold text-white mt-1">Resultados por actividad</h2>
+                                   </div>
+                                   <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-blue-500/15 border border-blue-400/30 text-blue-200 text-sm">
+                                        <CalendarDays className="w-4 h-4" />
+                                        {totalResults} resultado(s)
+                                   </span>
+                              </div>
+
+                              {loading ? (
+                                   <div className="text-slate-400 text-sm">Cargando resultados...</div>
+                              ) : totalResults === 0 ? (
+                                   <p className="text-slate-300 text-sm">Aún no tienes evaluaciones enviadas. Tus resultados aparecerán aquí con la fecha de envío.</p>
+                              ) : (
+                                   <div className="overflow-x-auto rounded-2xl border border-slate-700/70">
+                                        <table className="w-full text-sm text-left text-slate-300">
+                                             <thead className="text-xs text-slate-400 uppercase bg-slate-800/70">
+                                                  <tr>
+                                                       <th className="px-4 py-3 font-medium">Actividad</th>
+                                                       <th className="px-4 py-3 font-medium">Nota</th>
+                                                       <th className="px-4 py-3 font-medium">Intento</th>
+                                                       <th className="px-4 py-3 font-medium">Fecha</th>
+                                                  </tr>
+                                             </thead>
+                                             <tbody>
+                                                  {evaluationHistory.map((evaluation, index) => {
+                                                       const totalPoints = Number(evaluation.total_points ?? 20);
+                                                       const score = Number(evaluation.score ?? 0);
+                                                       const approved = score >= Math.ceil(totalPoints * 0.65);
+
+                                                       return (
+                                                            <tr
+                                                                 key={evaluation.id || `${evaluation.activity_id}-${evaluation.attempt_number || 1}-${index}`}
+                                                                 className="border-t border-slate-700/60 hover:bg-slate-800/45"
+                                                            >
+                                                                 <td className="px-4 py-3">
+                                                                      <div className="font-medium text-white">{evaluation.activity_name || evaluation.activity_id || 'Actividad'}</div>
+                                                                 </td>
+                                                                 <td className="px-4 py-3">
+                                                                      <span className={`font-bold ${approved ? 'text-emerald-300' : 'text-rose-300'}`}>
+                                                                           {score}/{totalPoints}
+                                                                      </span>
+                                                                 </td>
+                                                                 <td className="px-4 py-3">{evaluation.attempt_number || 1}</td>
+                                                                 <td className="px-4 py-3 text-slate-400">{formatResultDate(evaluation)}</td>
+                                                            </tr>
+                                                       );
+                                                  })}
+                                             </tbody>
+                                        </table>
+                                   </div>
+                              )}
                          </section>
 
                          {loading ? (

@@ -2,10 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { auth } from '../config/firebase';
 import { supabase } from '../config/supabase';
 import { signOut } from 'firebase/auth';
+import toast from 'react-hot-toast';
+import * as XLSX from 'xlsx';
 import {
   Activity,
   BookOpen,
   Clock,
+  Download,
   FileQuestion,
   GraduationCap,
   ListChecks,
@@ -446,6 +449,67 @@ export default function TutorDashboard() {
     return (sum / evaluations.length).toFixed(1);
   }, [evaluations]);
 
+  const formatDateTime = (value) => {
+    if (!value) return 'Sin fecha';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return 'Sin fecha';
+    return date.toLocaleString('es-PE');
+  };
+
+  const formatDuration = (secondsValue) => {
+    const seconds = Number(secondsValue);
+    if (!Number.isFinite(seconds) || seconds < 0) return 'No registrado';
+
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins}:${String(secs).padStart(2, '0')}`;
+  };
+
+  const getResolvedAt = (evaluation) => evaluation.submitted_at || evaluation.created_at;
+
+  const handleExportExcel = () => {
+    if (evaluations.length === 0) {
+      toast.error('No hay datos para exportar.');
+      return;
+    }
+
+    const rows = evaluations.map((item, index) => {
+      const resolvedAt = getResolvedAt(item);
+      const score = Number(item.score || 0);
+      const totalPoints = Number(item.total_points || 20);
+
+      return {
+        '#': index + 1,
+        'Estudiante': item.student_name || 'Sin nombre',
+        'Correo': item.student_email || 'Sin correo',
+        'Actividad': item.activity_name || item.activity_id || 'Sin actividad',
+        'Nota': `${score}/${totalPoints}`,
+        'Intento': item.attempt_number || 1,
+        'Fecha y hora de resolución': formatDateTime(resolvedAt),
+        'Tiempo empleado (min:seg)': formatDuration(item.time_spent_seconds),
+      };
+    });
+
+    const worksheet = XLSX.utils.json_to_sheet(rows);
+    worksheet['!cols'] = [
+      { wch: 5 },
+      { wch: 28 },
+      { wch: 34 },
+      { wch: 30 },
+      { wch: 12 },
+      { wch: 10 },
+      { wch: 25 },
+      { wch: 20 },
+    ];
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Reporte');
+
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+    XLSX.writeFile(workbook, `reporte_estudiantes_${timestamp}.xlsx`);
+    toast.success('Reporte Excel descargado correctamente.');
+  };
+
   return (
     <div className="min-h-screen bg-slate-900 p-6 flex flex-col">
       <nav className="w-full flex justify-between items-center bg-slate-800/50 backdrop-blur border border-slate-700/50 rounded-2xl px-6 py-4 mb-8 shadow-xl">
@@ -858,15 +922,25 @@ export default function TutorDashboard() {
           <div className="p-6 border-b border-slate-700/50 flex flex-col sm:flex-row justify-between items-center gap-4">
             <h3 className="text-xl font-bold text-white">Resultados de Alumnos</h3>
 
-            <div className="relative w-full sm:w-80">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder="Buscar por nombre o correo..."
-                value={searchTerm}
-                onChange={(event) => setSearchTerm(event.target.value)}
-                className="w-full bg-slate-800/50 border border-slate-600 text-white text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block pl-10 p-2.5 placeholder-slate-400"
-              />
+            <div className="w-full sm:w-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <button
+                onClick={handleExportExcel}
+                className="inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2.5 rounded-lg text-sm font-medium transition-colors"
+              >
+                <Download className="w-4 h-4" />
+                Descargar Excel
+              </button>
+
+              <div className="relative w-full sm:w-80">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Buscar por nombre o correo..."
+                  value={searchTerm}
+                  onChange={(event) => setSearchTerm(event.target.value)}
+                  className="w-full bg-slate-800/50 border border-slate-600 text-white text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block pl-10 p-2.5 placeholder-slate-400"
+                />
+              </div>
             </div>
           </div>
 
@@ -905,7 +979,7 @@ export default function TutorDashboard() {
                       </td>
                       <td className="px-6 py-4 text-slate-300">{item.attempt_number || 1}</td>
                       <td className="px-6 py-4 text-slate-400">
-                        {new Date(item.created_at).toLocaleString('es-PE')}
+                        {formatDateTime(getResolvedAt(item))}
                       </td>
                     </tr>
                   ))

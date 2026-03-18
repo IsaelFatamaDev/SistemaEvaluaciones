@@ -1,18 +1,15 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { onAuthStateChanged } from 'firebase/auth';
-import { Toaster } from 'react-hot-toast';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { Toaster, toast } from 'react-hot-toast';
 import { auth } from './config/firebase';
+import { isAllowedEmail, isTutorEmail } from './config/accessControl';
 
 import Login from './pages/Login';
 import RoleSelector from './pages/RoleSelector';
 import StudentDashboard from './pages/StudentDashboard';
 import TutorDashboard from './pages/TutorDashboard';
 import DockerEvaluation from './pages/DockerEvaluation';
-
-const TUTOR_EMAILS = [
-  'isael.fatama@vallegrande.edu.pe',
-];
 
 function App() {
   const [user, setUser] = useState(null);
@@ -21,13 +18,28 @@ function App() {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      if (!currentUser) {
+        setUser(null);
+        setSelectedRole(null);
+        setLoading(false);
+        return;
+      }
+
+      if (!isAllowedEmail(currentUser.email)) {
+        toast.error('Tu correo no esta autorizado para ingresar al sistema.');
+        setUser(null);
+        setSelectedRole(null);
+        setLoading(false);
+        signOut(auth).catch((error) => {
+          console.error('No se pudo cerrar sesion de correo no autorizado:', error);
+        });
+        return;
+      }
+
       setUser(currentUser);
       setLoading(false);
-      // Reset role when user changes (logout/login)
-      if (!currentUser) {
-        setSelectedRole(null);
-      }
     });
+
     return () => unsubscribe();
   }, []);
 
@@ -39,12 +51,11 @@ function App() {
     );
   }
 
-  const normalizedEmail = (user?.email || '').toLowerCase();
-  const isTutorEmail = TUTOR_EMAILS.includes(normalizedEmail);
+  const isCurrentUserTutor = isTutorEmail(user?.email);
 
   const getRedirectPath = () => {
     if (!user) return '/';
-    if (isTutorEmail && !selectedRole) return '/select-role';
+    if (isCurrentUserTutor && !selectedRole) return '/select-role';
     if (selectedRole === 'tutor') return '/tutor';
     return '/dashboard';
   };
@@ -93,7 +104,7 @@ function App() {
         <Route
           path="/select-role"
           element={
-            user && isTutorEmail && !selectedRole
+            user && isCurrentUserTutor && !selectedRole
               ? <RoleSelector user={user} onSelectRole={setSelectedRole} />
               : <Navigate to={getRedirectPath()} />
           }

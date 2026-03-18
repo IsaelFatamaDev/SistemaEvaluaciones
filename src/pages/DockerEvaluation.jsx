@@ -21,9 +21,9 @@ const FALLBACK_QUESTIONS = [
           text: '¿Cuál es la principal ventaja de Docker frente a una VM tradicional?',
           points: 2,
           options: [
-               { id: 'a', text: 'Docker arranca más rápido y consume menos recursos', is_correct: true },
-               { id: 'b', text: 'Docker instala un SO completo por contenedor', is_correct: false },
-               { id: 'c', text: 'Docker reemplaza por completo a Kubernetes', is_correct: false },
+               { id: 'a', text: 'Docker arranca más rápido y consume menos recursos' },
+               { id: 'b', text: 'Docker instala un SO completo por contenedor' },
+               { id: 'c', text: 'Docker reemplaza por completo a Kubernetes' },
           ],
      },
      {
@@ -32,9 +32,9 @@ const FALLBACK_QUESTIONS = [
           text: '¿Qué comando lista contenedores en ejecución?',
           points: 2,
           options: [
-               { id: 'a', text: 'docker images', is_correct: false },
-               { id: 'b', text: 'docker ps', is_correct: true },
-               { id: 'c', text: 'docker build', is_correct: false },
+               { id: 'a', text: 'docker images' },
+               { id: 'b', text: 'docker ps' },
+               { id: 'c', text: 'docker build' },
           ],
      },
      {
@@ -43,10 +43,10 @@ const FALLBACK_QUESTIONS = [
           text: 'Selecciona características de un contenedor Docker:',
           points: 2,
           options: [
-               { id: 'a', text: 'Ligero', is_correct: true },
-               { id: 'b', text: 'Aislado', is_correct: true },
-               { id: 'c', text: 'Portable', is_correct: true },
-               { id: 'd', text: 'Necesita Guest OS completo', is_correct: false },
+               { id: 'a', text: 'Ligero' },
+               { id: 'b', text: 'Aislado' },
+               { id: 'c', text: 'Portable' },
+               { id: 'd', text: 'Necesita Guest OS completo' },
           ],
      },
      {
@@ -54,7 +54,6 @@ const FALLBACK_QUESTIONS = [
           type: 'text',
           text: 'Completa: El archivo para definir cómo construir una imagen se llama ____.',
           points: 2,
-          accepted_answers: ['dockerfile', 'docker file'],
      },
      {
           id: 'q5',
@@ -62,9 +61,9 @@ const FALLBACK_QUESTIONS = [
           text: '¿Cuál es el propósito principal de Docker Hub?',
           points: 2,
           options: [
-               { id: 'a', text: 'Repositorio de imágenes', is_correct: true },
-               { id: 'b', text: 'Servidor de logs', is_correct: false },
-               { id: 'c', text: 'Firewall de contenedores', is_correct: false },
+               { id: 'a', text: 'Repositorio de imágenes' },
+               { id: 'b', text: 'Servidor de logs' },
+               { id: 'c', text: 'Firewall de contenedores' },
           ],
      },
      {
@@ -73,10 +72,10 @@ const FALLBACK_QUESTIONS = [
           text: '¿Qué comandos pertenecen al ciclo de vida básico?',
           points: 2,
           options: [
-               { id: 'a', text: 'docker run', is_correct: true },
-               { id: 'b', text: 'docker stop', is_correct: true },
-               { id: 'c', text: 'docker rm', is_correct: true },
-               { id: 'd', text: 'docker ping', is_correct: false },
+               { id: 'a', text: 'docker run' },
+               { id: 'b', text: 'docker stop' },
+               { id: 'c', text: 'docker rm' },
+               { id: 'd', text: 'docker ping' },
           ],
      },
      {
@@ -84,7 +83,6 @@ const FALLBACK_QUESTIONS = [
           type: 'text',
           text: 'Completa: Para exponer un puerto se usa la opción ____ en docker run.',
           points: 2,
-          accepted_answers: ['-p', 'p'],
      },
      {
           id: 'q8',
@@ -92,9 +90,9 @@ const FALLBACK_QUESTIONS = [
           text: '¿Qué opción mantiene datos fuera del contenedor para persistencia?',
           points: 2,
           options: [
-               { id: 'a', text: 'Volúmenes', is_correct: true },
-               { id: 'b', text: 'Etiquetas', is_correct: false },
-               { id: 'c', text: 'Layers', is_correct: false },
+               { id: 'a', text: 'Volúmenes' },
+               { id: 'b', text: 'Etiquetas' },
+               { id: 'c', text: 'Layers' },
           ],
      },
      {
@@ -102,7 +100,6 @@ const FALLBACK_QUESTIONS = [
           type: 'text',
           text: 'Escribe una imagen base ligera recomendada en clase.',
           points: 2,
-          accepted_answers: ['alpine', 'alpine linux'],
      },
      {
           id: 'q10',
@@ -110,10 +107,10 @@ const FALLBACK_QUESTIONS = [
           text: 'Buenas prácticas al usar Docker:',
           points: 2,
           options: [
-               { id: 'a', text: 'Usar --name en contenedores', is_correct: true },
-               { id: 'b', text: 'Un proceso por contenedor', is_correct: true },
-               { id: 'c', text: 'Evitar .dockerignore', is_correct: false },
-               { id: 'd', text: 'Evitar imágenes ligeras', is_correct: false },
+               { id: 'a', text: 'Usar --name en contenedores' },
+               { id: 'b', text: 'Un proceso por contenedor' },
+               { id: 'c', text: 'Evitar .dockerignore' },
+               { id: 'd', text: 'Evitar imágenes ligeras' },
           ],
      },
 ];
@@ -131,14 +128,6 @@ const DEFAULT_ACTIVITY_CONFIG = {
      questions: FALLBACK_QUESTIONS,
 };
 
-const normalizeText = (value) =>
-     String(value || '')
-          .toLowerCase()
-          .trim()
-          .normalize('NFD')
-          .replace(/[\u0300-\u036f]/g, '')
-          .replace(/\s+/g, ' ');
-
 const normalizeQuestion = (question, index, fallbackPoints = 2) => {
      const type = ['single', 'multiple', 'text'].includes(question?.type) ? question.type : 'single';
      const points = Number(question?.points ?? fallbackPoints);
@@ -151,23 +140,13 @@ const normalizeQuestion = (question, index, fallbackPoints = 2) => {
      };
 
      if (type === 'text') {
-          const acceptedAnswers = Array.isArray(question?.accepted_answers)
-               ? question.accepted_answers
-               : Array.isArray(question?.acceptedAnswers)
-                    ? question.acceptedAnswers
-                    : [];
-
-          return {
-               ...baseQuestion,
-               accepted_answers: acceptedAnswers.map((item) => String(item)).filter(Boolean),
-          };
+          return baseQuestion;
      }
 
      const options = Array.isArray(question?.options)
           ? question.options.map((option, optionIndex) => ({
                id: String(option?.id || String.fromCharCode(97 + optionIndex)),
                text: String(option?.text || `Opción ${optionIndex + 1}`),
-               is_correct: Boolean(option?.is_correct ?? option?.isCorrect),
           }))
           : [];
 
@@ -182,11 +161,6 @@ const normalizeQuestions = (rawQuestions, totalPoints) => {
      const fallbackPoints = Math.max(1, Math.round(Number(totalPoints || 20) / list.length));
      return list.map((question, index) => normalizeQuestion(question, index, fallbackPoints));
 };
-
-const getCorrectOptionIds = (question) =>
-     (question.options || [])
-          .filter((option) => option.is_correct)
-          .map((option) => String(option.id));
 
 const isQuestionAnswered = (question, answer) => {
      if (question.type === 'multiple') return Array.isArray(answer) && answer.length > 0;
@@ -272,14 +246,14 @@ export default function DockerEvaluation({ user }) {
 
      const fetchActivityConfig = useCallback(async (requestedActivityId) => {
           const { data, error } = await supabase
-               .from('activities')
+               .from('activities_public')
                .select('*')
                .eq('activity_id', requestedActivityId)
                .eq('is_active', true)
                .maybeSingle();
 
           if (error) {
-               console.warn('No se pudo cargar configuración desde activities:', error.message);
+               console.warn('No se pudo cargar configuración desde activities_public:', error.message);
                if (requestedActivityId !== DEFAULT_ACTIVITY_CONFIG.id) return null;
                return DEFAULT_ACTIVITY_CONFIG;
           }
@@ -440,49 +414,6 @@ export default function DockerEvaluation({ user }) {
           setAnswers((prev) => ({ ...prev, [questionId]: value }));
      };
 
-     const calculateScore = () => {
-          const maxRawPoints = questions.reduce((sum, question) => sum + Number(question.points || 0), 0);
-          let earnedRawPoints = 0;
-          const answersDetail = {};
-
-          questions.forEach((question) => {
-               const answer = answers[question.id];
-               const questionMaxPoints = Number(question.points || 0);
-               let isCorrect = false;
-
-               if (question.type === 'text') {
-                    const normalizedAnswer = normalizeText(answer);
-                    const acceptedAnswers = (question.accepted_answers || []).map(normalizeText);
-                    isCorrect = acceptedAnswers.includes(normalizedAnswer);
-               } else if (question.type === 'multiple') {
-                    const selected = Array.isArray(answer) ? answer.map(String) : [];
-                    const correct = getCorrectOptionIds(question);
-                    isCorrect = selected.length === correct.length && correct.every((correctId) => selected.includes(correctId));
-               } else {
-                    const correct = getCorrectOptionIds(question);
-                    isCorrect = correct.includes(String(answer));
-               }
-
-               const earnedPoints = isCorrect ? questionMaxPoints : 0;
-               earnedRawPoints += earnedPoints;
-
-               answersDetail[question.id] = {
-                    question_type: question.type,
-                    question_text: question.text,
-                    selected_answer: answer ?? null,
-                    is_correct: isCorrect,
-                    earned_points: earnedPoints,
-                    max_points: questionMaxPoints,
-               };
-          });
-
-          const finalScore = maxRawPoints > 0
-               ? Math.round((earnedRawPoints / maxRawPoints) * activityConfig.totalPoints)
-               : 0;
-
-          return { score: finalScore, answersDetail };
-     };
-
      const handleSubmit = async (event, options = {}) => {
           event?.preventDefault?.();
 
@@ -507,39 +438,43 @@ export default function DockerEvaluation({ user }) {
           setAwaitingConfirm(false);
           setIsSubmitting(true);
 
-          const { score, answersDetail } = calculateScore();
           const timeSpent = openedAtMs ? Math.round((Date.now() - openedAtMs) / 1000) : null;
 
           try {
-               const payload = {
-                    student_email: user?.email,
-                    student_name: user?.displayName || 'Alumno sin nombre',
-                    activity_id: activityConfig.id,
-                    activity_name: activityConfig.name,
-                    score,
-                    total_points: activityConfig.totalPoints,
-                    answers: answersDetail,
-                    attempt_number: currentAttempt,
-                    time_spent_seconds: timeSpent,
-                    submitted_at: new Date().toISOString(),
-               };
-
-               let { error } = await supabase.from('evaluations').insert([payload]);
-
-               if (error && String(error.message || '').includes('activity_name')) {
-                    const { activity_name: _ACTIVITY_NAME, ...fallbackPayload } = payload;
-                    const retry = await supabase.from('evaluations').insert([fallbackPayload]);
-                    error = retry.error;
-               }
+               const { data, error } = await supabase.rpc('submit_evaluation_secure', {
+                    p_student_email: user?.email,
+                    p_student_name: user?.displayName || 'Alumno sin nombre',
+                    p_activity_id: activityConfig.id,
+                    p_answers: answers,
+                    p_attempt_number: currentAttempt,
+                    p_time_spent_seconds: timeSpent,
+               });
 
                if (error) throw error;
 
-               setScoreAchieved(score);
+               const response = Array.isArray(data) ? data[0] : data;
+               const resolvedScore = Number(response?.score ?? 0);
+
+               setScoreAchieved(resolvedScore);
                setHasSubmitted(true);
                toast.success('Evaluación enviada correctamente.');
           } catch (error) {
                console.error('Error al guardar la evaluación', error);
-               toast.error('No se pudo guardar tu evaluación. Verifica tu conexión.');
+               const reason = String(error?.message || '').toUpperCase();
+
+               if (reason.includes('ACTIVITY_NOT_STARTED')) {
+                    toast.error('La evaluación aún no inicia.');
+               } else if (reason.includes('ACTIVITY_CLOSED')) {
+                    setBlockReason('closed');
+                    toast.error('La evaluación se cerró por horario.');
+               } else if (reason.includes('ATTEMPTS_EXCEEDED')) {
+                    setBlockReason('attempts');
+                    toast.error('Ya no tienes intentos disponibles para esta actividad.');
+               } else if (reason.includes('SUBMIT_EVALUATION_SECURE') || reason.includes('FUNCTION')) {
+                    toast.error('Falta aplicar la migración de seguridad en Supabase (schema.sql).');
+               } else {
+                    toast.error('No se pudo guardar tu evaluación. Verifica tu conexión.');
+               }
           } finally {
                setIsSubmitting(false);
           }
@@ -664,6 +599,8 @@ export default function DockerEvaluation({ user }) {
 
      if (hasSubmitted) {
           const isApproved = scoreAchieved >= 13;
+          const studentName = user?.displayName || 'Estudiante';
+          const studentPhoto = user?.photoURL || null;
 
           return (
                <div className="min-h-screen bg-slate-950 text-slate-100 p-4 flex items-center justify-center overflow-hidden">
@@ -680,6 +617,20 @@ export default function DockerEvaluation({ user }) {
 
                          <h2 className="text-3xl font-extrabold text-white mb-2">¡Evaluación completada!</h2>
                          <p className="text-slate-300 mb-7">Tus respuestas fueron registradas correctamente.</p>
+
+                         <div className="flex items-center justify-center gap-3 mb-6">
+                              <div className="h-12 w-12 rounded-full border border-primary-400/40 bg-primary-500/15 overflow-hidden flex items-center justify-center">
+                                   {studentPhoto ? (
+                                        <img src={studentPhoto} alt={studentName} className="h-full w-full object-cover" />
+                                   ) : (
+                                        <span className="text-primary-200 font-semibold text-lg">{studentName.charAt(0).toUpperCase()}</span>
+                                   )}
+                              </div>
+                              <div className="text-left">
+                                   <p className="text-[11px] uppercase tracking-wide text-slate-400">Estudiante</p>
+                                   <p className="text-sm font-semibold text-slate-100">{studentName}</p>
+                              </div>
+                         </div>
 
                          <div className={`rounded-2xl p-6 border mb-6 ${isApproved ? 'border-emerald-400/30 bg-emerald-500/10' : 'border-rose-400/30 bg-rose-500/10'}`}>
                               <p className="text-xs uppercase tracking-wider text-slate-300 mb-2">Tu nota final</p>

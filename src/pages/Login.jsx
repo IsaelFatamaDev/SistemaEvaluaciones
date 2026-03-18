@@ -1,11 +1,9 @@
-import { signInWithPopup } from 'firebase/auth';
+import { signInWithPopup, signOut } from 'firebase/auth';
 import { auth, githubProvider } from '../config/firebase';
 import { Github, GraduationCap } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-
-const TUTOR_EMAILS = [
-  'isael.fatama@vallegrande.edu.pe',
-];
+import toast from 'react-hot-toast';
+import { isAllowedEmail, isTutorEmail } from '../config/accessControl';
 
 export default function Login() {
   const navigate = useNavigate();
@@ -15,14 +13,20 @@ export default function Login() {
       const result = await signInWithPopup(auth, githubProvider);
       const userEmail = (result.user.email || '').toLowerCase();
 
-      if (TUTOR_EMAILS.includes(userEmail)) {
+      if (!isAllowedEmail(userEmail)) {
+        await signOut(auth);
+        toast.error('Tu correo no esta autorizado para ingresar a FUI-Laboratorios.');
+        return;
+      }
+
+      if (isTutorEmail(userEmail)) {
         navigate('/select-role');
       } else {
         navigate('/dashboard');
       }
     } catch (error) {
-      console.error("Error signing in with GitHub", error);
-      alert("Error al iniciar sesión: " + error.message);
+      console.error('Error signing in with GitHub', error);
+      toast.error(`Error al iniciar sesion: ${error.message}`);
     }
   };
 

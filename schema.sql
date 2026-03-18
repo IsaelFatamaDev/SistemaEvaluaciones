@@ -276,6 +276,244 @@ begin
   end if;
 end $$;
 
+-- 6.1) Helper: sanitize questions for student payloads (no answer key)
+create or replace function public.sanitize_questions_for_students(p_questions jsonb)
+returns jsonb
+language sql
+immutable
+as $$
+  select coalesce(
+    jsonb_agg(
+      case
+        when coalesce(question->>'type', 'single') = 'text' then
+          jsonb_build_object(
+            'id', coalesce(question->>'id', ''),
+            'type', 'text',
+            'text', coalesce(question->>'text', ''),
+            'points', coalesce((question->>'points')::numeric, 0)
+          )
+        else
+          jsonb_build_object(
+            'id', coalesce(question->>'id', ''),
+            'type', coalesce(question->>'type', 'single'),
+            'text', coalesce(question->>'text', ''),
+            'points', coalesce((question->>'points')::numeric, 0),
+            'options', coalesce(
+              (
+                select jsonb_agg(
+                  jsonb_build_object(
+                    'id', coalesce(option_item->>'id', ''),
+                    'text', coalesce(option_item->>'text', '')
+                  )
+                  order by option_idx
+                )
+                from jsonb_array_elements(coalesce(question->'options', '[]'::jsonb)) with ordinality as option_row(option_item, option_idx)
+              ),
+              '[]'::jsonb
+            )
+          )
+      end
+      order by question_idx
+    ),
+    '[]'::jsonb
+  )
+  from jsonb_array_elements(coalesce(p_questions, '[]'::jsonb)) with ordinality as question_row(question, question_idx);
+$$;
+
+-- 6.2) Public activity view for students (without correct answers)
+drop view if exists public.activities_public;
+
+create view public.activities_public as
+select
+  id,
+  activity_id,
+  activity_name,
+  description,
+  starts_at,
+  ends_at,
+  public.sanitize_questions_for_students(questions) as questions,
+  is_active,
+  time_limit_minutes,
+  max_attempts,
+  total_questions,
+  total_points,
+  created_at,
+  updated_at
+from public.activities;
+
+-- 6.3) Secure server-side grading and submit
+create or replace function public.submit_evaluation_secure(
+  p_student_email text,
+  p_student_name text,
+  p_activity_id text,
+  p_answers jsonb,
+  p_attempt_number integer default null,
+  p_time_spent_seconds integer default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_activity public.activities%rowtype;
+  v_question jsonb;
+  v_qid text;
+  v_type text;
+  v_points numeric;
+  v_selected jsonb;
+  v_student_answer text;
+  v_accepted text[];
+  v_correct_ids text[];
+  v_selected_ids text[];
+  v_is_correct boolean;
+  v_earned numeric;
+  v_answers_detail jsonb := '{}'::jsonb;
+  v_max_raw_points numeric := 0;
+  v_raw_points numeric := 0;
+  v_final_score integer := 0;
+  v_total_points integer := 20;
+  v_now timestamp with time zone := timezone('utc'::text, now());
+  v_existing_attempts integer := 0;
+  v_resolved_attempt integer := 1;
+begin
+  select *
+  into v_activity
+  from public.activities
+  where activity_id = p_activity_id
+    and is_active = true
+  limit 1;
+
+  if not found then
+    raise exception 'ACTIVITY_NOT_AVAILABLE';
+  end if;
+
+  if v_activity.starts_at is not null and v_now < v_activity.starts_at then
+    raise exception 'ACTIVITY_NOT_STARTED';
+  end if;
+
+  if v_activity.ends_at is not null and v_now >= v_activity.ends_at then
+    raise exception 'ACTIVITY_CLOSED';
+  end if;
+
+  select count(*)
+  into v_existing_attempts
+  from public.evaluations
+  where student_email = p_student_email
+    and activity_id = p_activity_id;
+
+  v_resolved_attempt := coalesce(p_attempt_number, v_existing_attempts + 1);
+  if v_resolved_attempt <= v_existing_attempts then
+    v_resolved_attempt := v_existing_attempts + 1;
+  end if;
+
+  if v_existing_attempts >= coalesce(v_activity.max_attempts, 1) or v_resolved_attempt > coalesce(v_activity.max_attempts, 1) then
+    raise exception 'ATTEMPTS_EXCEEDED';
+  end if;
+
+  for v_question in
+    select value
+    from jsonb_array_elements(coalesce(v_activity.questions, '[]'::jsonb))
+  loop
+    v_qid := coalesce(v_question->>'id', '');
+    if v_qid = '' then
+      continue;
+    end if;
+
+    v_type := coalesce(v_question->>'type', 'single');
+    v_points := coalesce((v_question->>'points')::numeric, 0);
+    v_selected := coalesce(p_answers, '{}'::jsonb) -> v_qid;
+    v_is_correct := false;
+
+    v_max_raw_points := v_max_raw_points + v_points;
+
+    if v_type = 'text' then
+      v_student_answer := regexp_replace(lower(trim(coalesce(v_selected #>> '{}', ''))), '[[:space:]]+', ' ', 'g');
+
+      select array_agg(regexp_replace(lower(trim(value)), '[[:space:]]+', ' ', 'g'))
+      into v_accepted
+      from jsonb_array_elements_text(coalesce(v_question->'accepted_answers', '[]'::jsonb)) as txt(value);
+
+      v_is_correct := v_accepted is not null and v_student_answer = any(v_accepted);
+    elsif v_type = 'multiple' then
+      select coalesce(array_agg(option_item->>'id' order by option_item->>'id'), array[]::text[])
+      into v_correct_ids
+      from jsonb_array_elements(coalesce(v_question->'options', '[]'::jsonb)) as option_row(option_item)
+      where coalesce((option_item->>'is_correct')::boolean, false) = true;
+
+      select coalesce(array_agg(value order by value), array[]::text[])
+      into v_selected_ids
+      from jsonb_array_elements_text(coalesce(v_selected, '[]'::jsonb)) as selected_row(value);
+
+      v_is_correct := v_selected_ids = v_correct_ids;
+    else
+      select coalesce(array_agg(option_item->>'id'), array[]::text[])
+      into v_correct_ids
+      from jsonb_array_elements(coalesce(v_question->'options', '[]'::jsonb)) as option_row(option_item)
+      where coalesce((option_item->>'is_correct')::boolean, false) = true;
+
+      v_student_answer := trim(coalesce(v_selected #>> '{}', ''));
+      v_is_correct := array_length(v_correct_ids, 1) is not null and v_student_answer = any(v_correct_ids);
+    end if;
+
+    v_earned := case when v_is_correct then v_points else 0 end;
+    v_raw_points := v_raw_points + v_earned;
+
+    v_answers_detail := v_answers_detail || jsonb_build_object(
+      v_qid,
+      jsonb_build_object(
+        'question_type', v_type,
+        'question_text', coalesce(v_question->>'text', ''),
+        'selected_answer', coalesce(v_selected, 'null'::jsonb),
+        'is_correct', v_is_correct,
+        'earned_points', v_earned,
+        'max_points', v_points
+      )
+    );
+  end loop;
+
+  v_total_points := coalesce(v_activity.total_points, 20);
+
+  if v_max_raw_points > 0 then
+    v_final_score := round((v_raw_points / v_max_raw_points) * v_total_points);
+  else
+    v_final_score := 0;
+  end if;
+
+  insert into public.evaluations (
+    student_email,
+    student_name,
+    activity_id,
+    activity_name,
+    score,
+    total_points,
+    answers,
+    attempt_number,
+    time_spent_seconds,
+    submitted_at
+  )
+  values (
+    p_student_email,
+    coalesce(nullif(trim(coalesce(p_student_name, '')), ''), 'Alumno sin nombre'),
+    v_activity.activity_id,
+    v_activity.activity_name,
+    v_final_score,
+    v_total_points,
+    v_answers_detail,
+    v_resolved_attempt,
+    p_time_spent_seconds,
+    v_now
+  );
+
+  return jsonb_build_object(
+    'score', v_final_score,
+    'total_points', v_total_points,
+    'attempt_number', v_resolved_attempt,
+    'submitted_at', v_now
+  );
+end;
+$$;
+
 -- 7) RLS + policies (compatible with Firebase auth + anon key setup)
 alter table public.activities enable row level security;
 alter table public.evaluations enable row level security;
@@ -320,3 +558,5 @@ using (true);
 
 grant select, insert, update, delete on public.activities to anon, authenticated;
 grant select, insert on public.evaluations to anon, authenticated;
+grant select on public.activities_public to anon, authenticated;
+grant execute on function public.submit_evaluation_secure(text, text, text, jsonb, integer, integer) to anon, authenticated;

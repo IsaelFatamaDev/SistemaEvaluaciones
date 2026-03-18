@@ -49,7 +49,7 @@ export default function StudentDashboard({ user }) {
 
           try {
                const [activitiesResponse, evaluationsResponse] = await Promise.all([
-                    supabase.from('activities').select('*').order('created_at', { ascending: false }),
+                    supabase.from('activities_public').select('*').order('created_at', { ascending: false }),
                     supabase
                          .from('evaluations')
                          .select('id, activity_id, activity_name, score, total_points, attempt_number, submitted_at, created_at')
@@ -57,7 +57,7 @@ export default function StudentDashboard({ user }) {
                ]);
 
                if (activitiesResponse.error) {
-                    console.warn('No se pudo leer la tabla activities, usando fallback:', activitiesResponse.error.message);
+                    console.warn('No se pudo leer la vista activities_public, usando fallback:', activitiesResponse.error.message);
                }
 
                if (evaluationsResponse.error) {

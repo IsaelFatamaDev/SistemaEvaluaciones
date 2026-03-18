@@ -441,12 +441,69 @@ export default function TutorDashboard() {
     evaluation.activity_id?.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
+  const getResolvedAt = (evaluation) => evaluation.submitted_at || evaluation.created_at;
+
   const uniqueStudents = new Set(evaluations.map((item) => item.student_email)).size;
 
   const scoreAverage = useMemo(() => {
     if (evaluations.length === 0) return '0.0';
     const sum = evaluations.reduce((acc, current) => acc + Number(current.score || 0), 0);
     return (sum / evaluations.length).toFixed(1);
+  }, [evaluations]);
+
+  const studentsByActivity = useMemo(() => {
+    const activityMap = new Map();
+
+    evaluations.forEach((evaluation) => {
+      const activityId = evaluation.activity_id || 'sin-actividad';
+      const activityName = evaluation.activity_name || activityId;
+      const resolvedAt = getResolvedAt(evaluation);
+      const resolvedAtMs = resolvedAt ? new Date(resolvedAt).getTime() : 0;
+      const studentKey = (evaluation.student_email || `${evaluation.student_name || 'sin-nombre'}-${evaluation.id}`).toLowerCase();
+
+      if (!activityMap.has(activityId)) {
+        activityMap.set(activityId, {
+          activityId,
+          activityName,
+          totalSubmissions: 0,
+          studentsMap: new Map(),
+        });
+      }
+
+      const currentActivity = activityMap.get(activityId);
+      currentActivity.totalSubmissions += 1;
+
+      const previousStudent = currentActivity.studentsMap.get(studentKey);
+
+      if (!previousStudent || resolvedAtMs > previousStudent.resolvedAtMs) {
+        currentActivity.studentsMap.set(studentKey, {
+          studentName: evaluation.student_name || 'Sin nombre',
+          studentEmail: evaluation.student_email || 'Sin correo',
+          score: Number(evaluation.score || 0),
+          totalPoints: Number(evaluation.total_points || 20),
+          attempt: evaluation.attempt_number || 1,
+          resolvedAt,
+          resolvedAtMs,
+        });
+      }
+    });
+
+    return Array.from(activityMap.values())
+      .map((activity) => ({
+        activityId: activity.activityId,
+        activityName: activity.activityName,
+        totalSubmissions: activity.totalSubmissions,
+        students: Array.from(activity.studentsMap.values()).sort((a, b) =>
+          a.studentName.localeCompare(b.studentName, 'es', { sensitivity: 'base' })
+        ),
+      }))
+      .sort((a, b) => {
+        if (b.students.length !== a.students.length) {
+          return b.students.length - a.students.length;
+        }
+
+        return a.activityName.localeCompare(b.activityName, 'es', { sensitivity: 'base' });
+      });
   }, [evaluations]);
 
   const formatDateTime = (value) => {
@@ -464,8 +521,6 @@ export default function TutorDashboard() {
     const secs = seconds % 60;
     return `${mins}:${String(secs).padStart(2, '0')}`;
   };
-
-  const getResolvedAt = (evaluation) => evaluation.submitted_at || evaluation.created_at;
 
   const handleExportExcel = () => {
     if (evaluations.length === 0) {
@@ -519,7 +574,7 @@ export default function TutorDashboard() {
           </div>
           <div>
             <h2 className="text-white font-bold text-lg">Panel de Tutor</h2>
-            <p className="text-xs text-primary-400">isael.fatama@vallegrande.edu.pe</p>
+            <p className="text-xs text-primary-400">{auth.currentUser?.email || 'Tutor autorizado'}</p>
           </div>
         </div>
         <button
@@ -651,6 +706,61 @@ export default function TutorDashboard() {
               })
             )}
           </div>
+        </div>
+
+        <div className="glass rounded-2xl border border-slate-700/50 overflow-hidden">
+          <div className="p-6 border-b border-slate-700/50">
+            <h3 className="text-xl font-bold text-white">Listado por Actividad</h3>
+            <p className="text-sm text-slate-400 mt-1">
+              Aqui puedes ver por cada actividad que estudiantes respondieron, su ultima nota e instante de resolucion.
+            </p>
+          </div>
+
+          {loading ? (
+            <div className="p-6 text-slate-400">Cargando listado de estudiantes por actividad...</div>
+          ) : studentsByActivity.length === 0 ? (
+            <div className="p-6 text-slate-400">Aun no hay respuestas registradas para mostrar por actividad.</div>
+          ) : (
+            <div className="p-6 grid grid-cols-1 xl:grid-cols-2 gap-4">
+              {studentsByActivity.map((activity) => (
+                <article key={activity.activityId} className="bg-slate-800/55 border border-slate-700/60 rounded-xl p-4">
+                  <div className="flex items-start justify-between gap-3 mb-3">
+                    <div>
+                      <h4 className="text-white font-semibold">{activity.activityName}</h4>
+                      <p className="text-xs text-slate-400">ID: {activity.activityId}</p>
+                    </div>
+
+                    <div className="text-right">
+                      <p className="text-xs text-emerald-300">{activity.students.length} estudiante(s)</p>
+                      <p className="text-xs text-slate-400">{activity.totalSubmissions} envio(s)</p>
+                    </div>
+                  </div>
+
+                  <div className="border border-slate-700/60 rounded-lg overflow-hidden max-h-72 overflow-y-auto">
+                    {activity.students.map((student, index) => (
+                      <div
+                        key={`${activity.activityId}-${student.studentEmail}-${index}`}
+                        className="px-3 py-2.5 border-t first:border-t-0 border-slate-700/60 flex items-center justify-between gap-3"
+                      >
+                        <div>
+                          <p className="text-sm text-white font-medium">{student.studentName}</p>
+                          <p className="text-xs text-slate-400">{student.studentEmail}</p>
+                        </div>
+
+                        <div className="text-right shrink-0">
+                          <p className={`text-sm font-semibold ${student.score >= 13 ? 'text-emerald-300' : 'text-rose-300'}`}>
+                            {student.score}/{student.totalPoints}
+                          </p>
+                          <p className="text-[11px] text-slate-400">Intento {student.attempt}</p>
+                          <p className="text-[11px] text-slate-500">{formatDateTime(student.resolvedAt)}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
         </div>
 
         {isEditorOpen && (

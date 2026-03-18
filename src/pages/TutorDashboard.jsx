@@ -9,6 +9,7 @@ import {
   BookOpen,
   Clock,
   Download,
+  Eye,
   FileQuestion,
   GraduationCap,
   ListChecks,
@@ -73,18 +74,35 @@ const buildDefaultSchedule = (timeLimitMinutes = 45) => {
   };
 };
 
-const createActivityDraft = (activityId = '') => ({
-  ...buildDefaultSchedule(45),
-  activity_id: activityId,
-  activity_name: '',
-  description: '',
-  is_active: true,
-  time_limit_minutes: 45,
-  max_attempts: 1,
-  total_points: 20,
-  total_questions: 10,
-  questions: createDefaultQuestions(10),
-});
+const getScheduleDurationMinutes = (startsAtValue, endsAtValue) => {
+  if (!startsAtValue || !endsAtValue) return 0;
+
+  const startsAtMs = new Date(startsAtValue).getTime();
+  const endsAtMs = new Date(endsAtValue).getTime();
+
+  if (!Number.isFinite(startsAtMs) || !Number.isFinite(endsAtMs) || endsAtMs <= startsAtMs) {
+    return 0;
+  }
+
+  return Math.max(1, Math.round((endsAtMs - startsAtMs) / (60 * 1000)));
+};
+
+const createActivityDraft = (activityId = '') => {
+  const schedule = buildDefaultSchedule(45);
+
+  return {
+    ...schedule,
+    activity_id: activityId,
+    activity_name: '',
+    description: '',
+    is_active: true,
+    time_limit_minutes: getScheduleDurationMinutes(schedule.starts_at, schedule.ends_at),
+    max_attempts: 1,
+    total_points: 20,
+    total_questions: 10,
+    questions: createDefaultQuestions(10),
+  };
+};
 
 const normalizeQuestions = (questions, totalPoints = 20) => {
   const source = Array.isArray(questions) && questions.length > 0 ? questions : createDefaultQuestions(10);
@@ -117,11 +135,60 @@ const normalizeQuestions = (questions, totalPoints = 20) => {
   });
 };
 
+const parseAnswersPayload = (answersValue) => {
+  if (!answersValue) return {};
+
+  if (typeof answersValue === 'string') {
+    try {
+      const parsed = JSON.parse(answersValue);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  return typeof answersValue === 'object' && !Array.isArray(answersValue) ? answersValue : {};
+};
+
+const compareQuestionIds = (questionIdA, questionIdB) => {
+  const matchA = String(questionIdA).match(/^q(\d+)$/i);
+  const matchB = String(questionIdB).match(/^q(\d+)$/i);
+
+  if (matchA && matchB) {
+    return Number(matchA[1]) - Number(matchB[1]);
+  }
+
+  return String(questionIdA).localeCompare(String(questionIdB), 'es', { sensitivity: 'base' });
+};
+
+const formatSelectedAnswer = (selectedAnswer) => {
+  if (selectedAnswer === null || selectedAnswer === undefined) return 'Sin respuesta';
+
+  if (Array.isArray(selectedAnswer)) {
+    return selectedAnswer.length > 0 ? selectedAnswer.join(', ') : 'Sin respuesta';
+  }
+
+  if (typeof selectedAnswer === 'object') {
+    const keys = Object.keys(selectedAnswer);
+    return keys.length > 0 ? JSON.stringify(selectedAnswer) : 'Sin respuesta';
+  }
+
+  const textValue = String(selectedAnswer).trim();
+  return textValue || 'Sin respuesta';
+};
+
+const getQuestionTypeLabel = (questionType) => {
+  if (questionType === 'multiple') return 'Múltiple';
+  if (questionType === 'text') return 'Texto';
+  return 'Única';
+};
+
 export default function TutorDashboard() {
   const [evaluations, setEvaluations] = useState([]);
   const [activities, setActivities] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [selectedEvaluation, setSelectedEvaluation] = useState(null);
 
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [isNewActivity, setIsNewActivity] = useState(false);
@@ -192,6 +259,8 @@ export default function TutorDashboard() {
   };
 
   const openEditActivityEditor = (activity) => {
+    const scheduleDurationMinutes = getScheduleDurationMinutes(activity.starts_at, activity.ends_at);
+
     setIsEditorOpen(true);
     setIsNewActivity(false);
     setEditingActivityId(activity.activity_id);
@@ -203,7 +272,7 @@ export default function TutorDashboard() {
       starts_at: activity.starts_at || null,
       ends_at: activity.ends_at || null,
       is_active: activity.is_active ?? true,
-      time_limit_minutes: Number(activity.time_limit_minutes ?? 45),
+      time_limit_minutes: scheduleDurationMinutes || Number(activity.time_limit_minutes ?? 45),
       max_attempts: Number(activity.max_attempts ?? 1),
       total_points: Number(activity.total_points ?? 20),
       total_questions: Number(activity.total_questions ?? 10),
@@ -219,7 +288,15 @@ export default function TutorDashboard() {
   };
 
   const updateEditorField = (field, value) => {
-    setEditorData((prev) => ({ ...prev, [field]: value }));
+    setEditorData((prev) => {
+      const next = { ...prev, [field]: value };
+
+      if (field === 'starts_at' || field === 'ends_at') {
+        next.time_limit_minutes = getScheduleDurationMinutes(next.starts_at, next.ends_at);
+      }
+
+      return next;
+    });
   };
 
   const updateQuestion = (questionIndex, updater) => {
@@ -333,9 +410,6 @@ export default function TutorDashboard() {
   const validateEditor = () => {
     if (!editorData.activity_id?.trim()) return 'Debes definir un ID único para la actividad.';
     if (!editorData.activity_name?.trim()) return 'Debes definir el nombre de la actividad.';
-    if (!Number.isFinite(Number(editorData.time_limit_minutes)) || Number(editorData.time_limit_minutes) <= 0) {
-      return 'El tiempo límite debe ser mayor a 0.';
-    }
     if (!Number.isFinite(Number(editorData.max_attempts)) || Number(editorData.max_attempts) <= 0) {
       return 'El máximo de intentos debe ser mayor a 0.';
     }
@@ -348,6 +422,11 @@ export default function TutorDashboard() {
     if (new Date(editorData.starts_at).getTime() >= new Date(editorData.ends_at).getTime()) {
       return 'La hora de cierre debe ser mayor a la hora de inicio.';
     }
+
+    if (getScheduleDurationMinutes(editorData.starts_at, editorData.ends_at) <= 0) {
+      return 'No se pudo calcular el tiempo límite desde la hora de inicio y cierre.';
+    }
+
     if (!Array.isArray(editorData.questions) || editorData.questions.length === 0) {
       return 'La actividad debe tener al menos 1 pregunta.';
     }
@@ -392,6 +471,8 @@ export default function TutorDashboard() {
     setSaving(true);
     setEditorError('');
 
+    const calculatedTimeLimitMinutes = getScheduleDurationMinutes(editorData.starts_at, editorData.ends_at);
+
     const payload = {
       activity_id: editorData.activity_id.trim(),
       activity_name: editorData.activity_name.trim(),
@@ -399,7 +480,7 @@ export default function TutorDashboard() {
       starts_at: editorData.starts_at,
       ends_at: editorData.ends_at,
       is_active: Boolean(editorData.is_active),
-      time_limit_minutes: Number(editorData.time_limit_minutes),
+      time_limit_minutes: calculatedTimeLimitMinutes,
       max_attempts: Number(editorData.max_attempts),
       total_points: Number(editorData.total_points),
       total_questions: editorData.questions.length,
@@ -521,6 +602,27 @@ export default function TutorDashboard() {
     const secs = seconds % 60;
     return `${mins}:${String(secs).padStart(2, '0')}`;
   };
+
+  const openAnswersViewer = (evaluation) => {
+    setSelectedEvaluation(evaluation);
+  };
+
+  const closeAnswersViewer = () => {
+    setSelectedEvaluation(null);
+  };
+
+  const selectedEvaluationAnswers = useMemo(() => {
+    if (!selectedEvaluation) return [];
+
+    const parsedAnswers = parseAnswersPayload(selectedEvaluation.answers);
+
+    return Object.entries(parsedAnswers)
+      .map(([questionId, detail]) => ({
+        questionId,
+        ...(detail && typeof detail === 'object' && !Array.isArray(detail) ? detail : {}),
+      }))
+      .sort((a, b) => compareQuestionIds(a.questionId, b.questionId));
+  }, [selectedEvaluation]);
 
   const handleExportExcel = () => {
     if (evaluations.length === 0) {
@@ -659,6 +761,7 @@ export default function TutorDashboard() {
                   activitySubmissions.length > 0
                     ? (activitySubmissions.reduce((acc, row) => acc + Number(row.score || 0), 0) / activitySubmissions.length).toFixed(1)
                     : '0.0';
+                const activityDurationMinutes = getScheduleDurationMinutes(activity.starts_at, activity.ends_at) || activity.time_limit_minutes;
 
                 return (
                   <div key={activity.activity_id} className="bg-slate-800/50 border border-slate-700/60 rounded-xl p-4">
@@ -686,7 +789,7 @@ export default function TutorDashboard() {
                     </div>
 
                     <div className="flex items-center justify-between text-xs text-slate-400 mb-4">
-                      <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5" />{activity.time_limit_minutes ?? '-'} min</span>
+                      <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5" />{activityDurationMinutes ?? '-'} min</span>
                       <span>Promedio: {average}/20</span>
                     </div>
 
@@ -838,9 +941,11 @@ export default function TutorDashboard() {
                   type="number"
                   min="1"
                   value={editorData.time_limit_minutes}
-                  onChange={(event) => updateEditorField('time_limit_minutes', Number(event.target.value || 0))}
-                  className="mt-1 w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white"
+                  disabled
+                  readOnly
+                  className="mt-1 w-full bg-slate-800/70 border border-slate-600 rounded-lg px-3 py-2 text-slate-300 disabled:cursor-not-allowed"
                 />
+                <p className="text-[11px] text-slate-500 mt-1">Se calcula automáticamente según inicio y cierre.</p>
               </div>
 
               <div>
@@ -1063,13 +1168,14 @@ export default function TutorDashboard() {
                   <th scope="col" className="px-6 py-4 font-medium">Nota</th>
                   <th scope="col" className="px-6 py-4 font-medium">Intento</th>
                   <th scope="col" className="px-6 py-4 font-medium">Fecha</th>
+                  <th scope="col" className="px-6 py-4 font-medium">Respuestas</th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
-                  <tr><td colSpan="5" className="px-6 py-8 text-center text-slate-400">Cargando datos...</td></tr>
+                  <tr><td colSpan="6" className="px-6 py-8 text-center text-slate-400">Cargando datos...</td></tr>
                 ) : filtered.length === 0 ? (
-                  <tr><td colSpan="5" className="px-6 py-8 text-center text-slate-400">No hay registros de evaluaciones.</td></tr>
+                  <tr><td colSpan="6" className="px-6 py-8 text-center text-slate-400">No hay registros de evaluaciones.</td></tr>
                 ) : (
                   filtered.map((item) => (
                     <tr key={item.id} className="border-b border-slate-700/50 hover:bg-slate-800/50 transition-colors">
@@ -1091,6 +1197,15 @@ export default function TutorDashboard() {
                       <td className="px-6 py-4 text-slate-400">
                         {formatDateTime(getResolvedAt(item))}
                       </td>
+                      <td className="px-6 py-4">
+                        <button
+                          onClick={() => openAnswersViewer(item)}
+                          className="inline-flex items-center gap-1.5 bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded-lg text-xs font-medium transition-colors"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          Ver respuestas
+                        </button>
+                      </td>
                     </tr>
                   ))
                 )}
@@ -1099,6 +1214,99 @@ export default function TutorDashboard() {
           </div>
         </div>
       </main>
+
+      {selectedEvaluation && (
+        <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm p-4 flex items-center justify-center">
+          <div className="w-full max-w-5xl max-h-[90vh] bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+            <div className="px-6 py-5 border-b border-slate-700/60 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+              <div>
+                <h3 className="text-xl font-bold text-white">Respuestas del estudiante</h3>
+                <p className="text-sm text-slate-400 mt-1">
+                  {selectedEvaluation.student_name || 'Sin nombre'} - {selectedEvaluation.student_email || 'Sin correo'}
+                </p>
+
+                <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                  <span className="px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+                    Actividad: {selectedEvaluation.activity_name || selectedEvaluation.activity_id || 'Sin actividad'}
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">
+                    Nota: {selectedEvaluation.score}/{selectedEvaluation.total_points || 20}
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-blue-500/10 text-blue-300 border border-blue-500/30">
+                    Intento: {selectedEvaluation.attempt_number || 1}
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-violet-500/10 text-violet-300 border border-violet-500/30">
+                    Fecha: {formatDateTime(getResolvedAt(selectedEvaluation))}
+                  </span>
+                </div>
+              </div>
+
+              <button
+                onClick={closeAnswersViewer}
+                className="inline-flex items-center gap-2 bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded-lg text-sm transition-colors"
+              >
+                <X className="w-4 h-4" />
+                Cerrar
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-6 space-y-3">
+              {selectedEvaluationAnswers.length === 0 ? (
+                <div className="bg-slate-800/60 border border-slate-700/60 rounded-xl p-5 text-slate-300">
+                  No se encontraron respuestas detalladas para este envio.
+                </div>
+              ) : (
+                selectedEvaluationAnswers.map((answerDetail, index) => {
+                  const answerStatus = answerDetail.is_correct === true
+                    ? { label: 'Correcta', className: 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30' }
+                    : answerDetail.is_correct === false
+                      ? { label: 'Incorrecta', className: 'bg-rose-500/10 text-rose-300 border-rose-500/30' }
+                      : { label: 'Sin calificar', className: 'bg-slate-700/80 text-slate-300 border-slate-600' };
+
+                  return (
+                    <article
+                      key={`${selectedEvaluation.id}-${answerDetail.questionId}-${index}`}
+                      className="bg-slate-800/60 border border-slate-700/60 rounded-xl p-4"
+                    >
+                      <div className="flex items-start justify-between gap-3 mb-2">
+                        <div>
+                          <p className="text-xs text-slate-400">Pregunta {index + 1} ({answerDetail.questionId})</p>
+                          <h4 className="text-sm font-semibold text-white mt-1">
+                            {answerDetail.question_text || 'Sin enunciado registrado'}
+                          </h4>
+                        </div>
+
+                        <span className={`text-xs px-2.5 py-1 rounded-full border ${answerStatus.className}`}>
+                          {answerStatus.label}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-3">
+                        <div className="bg-slate-900/70 border border-slate-700/70 rounded-lg p-3">
+                          <p className="text-[11px] uppercase tracking-wide text-slate-400">Tipo</p>
+                          <p className="text-sm text-white mt-1">{getQuestionTypeLabel(answerDetail.question_type)}</p>
+                        </div>
+
+                        <div className="bg-slate-900/70 border border-slate-700/70 rounded-lg p-3 md:col-span-2">
+                          <p className="text-[11px] uppercase tracking-wide text-slate-400">Respuesta enviada</p>
+                          <p className="text-sm text-white mt-1 wrap-break-word">{formatSelectedAnswer(answerDetail.selected_answer)}</p>
+                        </div>
+
+                        <div className="bg-slate-900/70 border border-slate-700/70 rounded-lg p-3">
+                          <p className="text-[11px] uppercase tracking-wide text-slate-400">Puntaje obtenido</p>
+                          <p className="text-sm text-white mt-1">
+                            {Number(answerDetail.earned_points || 0)}/{Number(answerDetail.max_points || 0)}
+                          </p>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

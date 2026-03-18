@@ -17,8 +17,8 @@ export default function RoleSelector({ user, onSelectRole }) {
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-900 px-4">
       {/* Decorative background */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute -top-1/2 -left-1/2 w-full h-full bg-gradient-to-br from-primary-500/20 to-transparent rounded-full blur-3xl opacity-50"></div>
-        <div className="absolute -bottom-1/2 -right-1/2 w-full h-full bg-gradient-to-tl from-blue-500/20 to-transparent rounded-full blur-3xl opacity-50"></div>
+        <div className="absolute -top-1/2 -left-1/2 w-full h-full bg-linear-to-br from-primary-500/20 to-transparent rounded-full blur-3xl opacity-50"></div>
+        <div className="absolute -bottom-1/2 -right-1/2 w-full h-full bg-linear-to-tl from-blue-500/20 to-transparent rounded-full blur-3xl opacity-50"></div>
       </div>
 
       <div className="z-10 w-full max-w-2xl flex flex-col items-center">

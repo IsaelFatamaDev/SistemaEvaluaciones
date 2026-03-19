@@ -15,7 +15,7 @@ export default function Login() {
 
       if (!isAllowedEmail(userEmail)) {
         await signOut(auth);
-        toast.error('Tu correo no esta autorizado para ingresar a FUI-Laboratorios.');
+        toast.error('Tu correo no esta autorizado para ingresar a FRI-Laboratorios.');
         return;
       }
 
@@ -42,7 +42,7 @@ export default function Login() {
           <GraduationCap className="w-12 h-12 text-primary-400" />
         </div>
 
-        <h1 className="text-3xl font-bold text-white mb-2 text-center">FUI-Laboratorios</h1>
+        <h1 className="text-3xl font-bold text-white mb-2 text-center">FRI-Laboratorios</h1>
         <p className="text-slate-400 mb-8 text-center text-sm">
           Curso: Fundamentos de Redes Inalámbricas
         </p>
